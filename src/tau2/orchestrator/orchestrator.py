@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
-
+from tau2.oversight.controller import OversightController
 from loguru import logger
 
 from tau2.agent.base_agent import (
@@ -125,6 +125,8 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
         self.user: BaseUserT = user
         self.environment = environment
         self.task = task
+        # Selective Dialectic Oversight
+        self.oversight_controller: Optional[OversightController] = None
         self.seed = seed
         self.simulation_id = simulation_id or str(uuid.uuid4())
 
@@ -324,23 +326,76 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
             message_history=message_history,
         )
 
-    def _execute_tool_calls(self, tool_calls: list[ToolCall]) -> list[ToolMessage]:
-        """
-        Execute tool calls and return results.
 
-        Args:
-            tool_calls: List of tool calls to execute.
+    def _execute_tool_calls(
+        self, tool_calls: list[ToolCall]
+    ) -> list[ToolMessage]:
 
-        Returns:
-            List of ToolMessage results from the environment.
-        """
         tool_results = []
+
         for tool_call in tool_calls:
+
+            # Oversight: only supervise retail agent actions
+            if (
+                self.oversight_controller is not None
+                and self.domain == "retail"
+                and tool_call.requestor == "assistant"
+            ):
+                history = getattr(
+                    self.agent_state, "messages", []
+                )
+
+                context = json.dumps({
+                    "policy": self.environment.get_policy(),
+                    "history": [
+                        msg.model_dump(mode="json")
+                        for msg in history
+                    ],
+                    "previous_tool_results": [
+                        result.model_dump(mode="json")
+                        for result in tool_results
+                    ],
+                }, ensure_ascii=False)
+
+                decision = self.oversight_controller.supervise(
+                    tool_name=tool_call.name,
+                    arguments=tool_call.arguments,
+                    context=context,
+                )
+
+                logger.info(
+                    f"Oversight | Tool: {tool_call.name} | "
+                    f"Execute: {decision.execute} | "
+                    f"Supervised: {decision.supervised} | "
+                    f"Reason: {decision.reason}"
+                )
+
+                if not decision.execute:
+                    tool_results.append(
+                        ToolMessage(
+                            id=tool_call.id,
+                            content=(
+                                f"Action blocked by oversight: "
+                                f"{decision.reason}. "
+                                "Revise your action."
+                            ),
+                            requestor=tool_call.requestor,
+                            role="tool",
+                            error=True,
+                        )
+                    )
+                    continue
+
+            # Original benchmark execution
             tool_result = self.environment.get_response(tool_call)
+
             if tool_result.error:
                 self.num_errors += 1
+
             tool_results.append(tool_result)
+
         return tool_results
+
 
     def _wrap_tool_results(self, tool_results: list[ToolMessage]) -> Message:
         """
