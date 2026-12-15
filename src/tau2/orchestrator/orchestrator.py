@@ -378,12 +378,12 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
                     ],
                 }, ensure_ascii=False)
 
-            with collect_llm_calls() as llm_calls:
-                decision = self.oversight_controller.supervise(
-                    tool_name=tool_call.name,
-                    arguments=tool_call.arguments,
-                    context=context,
-                )
+                with collect_llm_calls() as llm_calls:
+                    decision = self.oversight_controller.supervise(
+                        tool_name=tool_call.name,
+                        arguments=tool_call.arguments,
+                        context=context,
+                    )
 
             supervision_time = time.perf_counter() - start
 
