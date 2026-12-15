@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
 from tau2.oversight.controller import OversightController
 from loguru import logger
+from tau2.oversight.telemetry import (
+    log_action,
+    collect_llm_calls,
+)
+from tau2.oversight.factory import build_controller
 
 from tau2.agent.base_agent import (
     AgentError,
@@ -125,8 +130,11 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
         self.user: BaseUserT = user
         self.environment = environment
         self.task = task
-        # Selective Dialectic Oversight
-        self.oversight_controller: Optional[OversightController] = None
+
+        self.oversight_controller: Optional[OversightController] = (
+            build_controller() if self.domain == "retail" else None
+        )
+
         self.seed = seed
         self.simulation_id = simulation_id or str(uuid.uuid4())
 
@@ -327,6 +335,7 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
         )
 
 
+    
     def _execute_tool_calls(
         self, tool_calls: list[ToolCall]
     ) -> list[ToolMessage]:
@@ -335,12 +344,24 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
 
         for tool_call in tool_calls:
 
-            # Oversight: only supervise retail agent actions
-            if (
-                self.oversight_controller is not None
-                and self.domain == "retail"
+            start = time.perf_counter()
+
+            decision = None
+            mode = "no_check"
+            llm_calls = []
+
+            is_agent_action = (
+                self.domain == "retail"
                 and tool_call.requestor == "assistant"
+            )
+
+            if (
+                is_agent_action
+                and self.oversight_controller is not None
             ):
+
+                mode = self.oversight_controller.mode.value
+
                 history = getattr(
                     self.agent_state, "messages", []
                 )
@@ -357,40 +378,63 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
                     ],
                 }, ensure_ascii=False)
 
+            with collect_llm_calls() as llm_calls:
                 decision = self.oversight_controller.supervise(
                     tool_name=tool_call.name,
                     arguments=tool_call.arguments,
                     context=context,
                 )
 
-                logger.info(
-                    f"Oversight | Tool: {tool_call.name} | "
-                    f"Execute: {decision.execute} | "
-                    f"Supervised: {decision.supervised} | "
-                    f"Reason: {decision.reason}"
+            supervision_time = time.perf_counter() - start
+
+            execute = decision is None or decision.execute
+
+            if execute:
+
+                tool_result = self.environment.get_response(
+                    tool_call
                 )
 
-                if not decision.execute:
-                    tool_results.append(
-                        ToolMessage(
-                            id=tool_call.id,
-                            content=(
-                                f"Action blocked by oversight: "
-                                f"{decision.reason}. "
-                                "Revise your action."
-                            ),
-                            requestor=tool_call.requestor,
-                            role="tool",
-                            error=True,
-                        )
-                    )
-                    continue
+                if tool_result.error:
+                    self.num_errors += 1
 
-            # Original benchmark execution
-            tool_result = self.environment.get_response(tool_call)
+            else:
 
-            if tool_result.error:
-                self.num_errors += 1
+                tool_result = ToolMessage(
+                    id=tool_call.id,
+                    content=(
+                        "Action blocked by oversight: "
+                        f"{decision.reason}. Revise your action."
+                    ),
+                    requestor=tool_call.requestor,
+                    role="tool",
+                    error=True,
+                )
+
+            if is_agent_action:
+
+                log_action(self.simulation_id, {
+                    "mode": mode,
+                    "action_id": tool_call.id,
+                    "tool": tool_call.name,
+                    "decision": "EXECUTE" if execute else "BLOCK",
+                    "supervised": (
+                        decision.supervised if decision else False
+                    ),
+                    "reason": (
+                        decision.reason if decision else "No check"
+                    ),
+                    "tool_invoked": execute,
+                    "tool_error": (
+                        tool_result.error if execute else None
+                    ),
+                    "supervision_latency": supervision_time,
+                    "total_latency": time.perf_counter() - start,
+                    "arguments": tool_call.arguments,
+                    "llm_calls": llm_calls,
+                    "llm_call_count": len(llm_calls),
+                    "tool_response": tool_result.content,
+                })
 
             tool_results.append(tool_result)
 
