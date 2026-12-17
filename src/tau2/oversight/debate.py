@@ -9,6 +9,17 @@ from tau2.oversight.prompts import (
     JUDGE_PROMPT,
 )
 
+def _parse_json_response(response: str) -> dict:
+    cleaned = response.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    return json.loads(cleaned)
+
 
 class DialecticEngine:
 
@@ -56,7 +67,7 @@ class DialecticEngine:
         )
 
         try:
-            result = json.loads(response)
+            result = _parse_json_response(response)
 
             decision = result["decision"]
             reason = result["reason"]

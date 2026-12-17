@@ -5,6 +5,17 @@ from typing import Callable
 from tau2.oversight.controller import OversightDecision
 from tau2.oversight.prompts import SIMULATION_PROMPT
 
+def _parse_json_response(response: str) -> dict:
+    cleaned = response.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    return json.loads(cleaned)
+
 
 class SimulationEngine:
 
@@ -33,7 +44,7 @@ class SimulationEngine:
         )
 
         try:
-            result = json.loads(response)
+            result = _parse_json_response(response)
 
             decision = result["decision"]
             reason = result["reason"]
