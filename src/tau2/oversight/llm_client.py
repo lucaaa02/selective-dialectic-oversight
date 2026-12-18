@@ -4,6 +4,7 @@ import time
 from tau2.data_model.message import UserMessage
 from tau2.utils.llm_utils import generate
 from tau2.oversight.telemetry import record_llm_call
+from tau2.oversight.controller import OversightGenerationError
 
 
 class LLMClient:
@@ -30,18 +31,36 @@ class LLMClient:
 
         start = time.perf_counter()
 
-        response = self.generate_fn(
-            model=self.models[role],
-            messages=[
-                UserMessage(
-                    role="user",
-                    content=prompt,
-                )
-            ],
-            tools=[],
-            temperature=0.0,
-            call_name=f"oversight_{role}",
-        )
+        try:
+            response = self.generate_fn(
+                model=self.models[role],
+                messages=[
+                    UserMessage(
+                        role="user",
+                        content=prompt,
+                    )
+                ],
+                tools=[],
+                temperature=0.0,
+                call_name=f"oversight_{role}",
+            )
+        except Exception as exc:
+            record_llm_call({
+                "role": role,
+                "model": self.models[role],
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "total_tokens": None,
+                "cost": None,
+                "latency": time.perf_counter() - start,
+                "response": None,
+                "status": "error",
+                "error_type": type(exc).__name__,
+            })
+
+            raise OversightGenerationError(
+                "generation_error"
+            ) from exc
 
         latency = time.perf_counter() - start
         usage = response.usage or {}
@@ -70,6 +89,6 @@ class LLMClient:
         content = response.content
 
         if not isinstance(content, str) or not content.strip():
-            raise ValueError("Empty LLM response")
+            raise OversightGenerationError("invalid_response")
 
         return content.strip()

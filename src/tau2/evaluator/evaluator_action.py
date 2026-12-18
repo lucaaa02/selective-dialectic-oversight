@@ -5,6 +5,8 @@ from tau2.data_model.message import (
     Message,
     Tick,
     ToolCall,
+    ToolMessage,
+    MultiToolMessage,
     UserMessage,
 )
 from tau2.data_model.simulation import ActionCheck, RewardInfo
@@ -120,12 +122,32 @@ class ActionEvaluator(EvaluatorBase[Message]):
             List of ToolCall objects extracted from AssistantMessage and UserMessage.
         """
         tool_calls: list[ToolCall] = []
-        for message in full_trajectory:
-            if (
-                isinstance(message, AssistantMessage)
-                or isinstance(message, UserMessage)
-            ) and message.is_tool_call():
-                tool_calls.extend(message.tool_calls)
+
+        for index, message in enumerate(full_trajectory):
+            if not isinstance(
+                message, (AssistantMessage, UserMessage)
+            ) or not message.is_tool_call():
+                continue
+
+            rejected_ids = set()
+
+            for following in full_trajectory[index + 1:]:
+                if isinstance(following, ToolMessage):
+                    responses = [following]
+                elif isinstance(following, MultiToolMessage):
+                    responses = following.tool_messages
+                else:
+                    break
+
+                for response in responses:
+                    if response.execution_status == "rejected":
+                        rejected_ids.add(response.id)
+
+            tool_calls.extend(
+                call for call in message.tool_calls
+                if call.id not in rejected_ids
+            )
+
         return tool_calls
 
     @classmethod

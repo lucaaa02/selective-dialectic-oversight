@@ -45,4 +45,7 @@ def build_controller(
         mode=mode.value,
         debate_fn=debate.evaluate,
         simulation_fn=simulation.evaluate,
+        max_consecutive_blocks=int(
+            os.getenv("OVERSIGHT_MAX_CONSECUTIVE_BLOCKS", "3")
+        ),
     )

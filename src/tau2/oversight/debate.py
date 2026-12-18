@@ -78,5 +78,6 @@ class DialecticEngine:
             return OversightDecision(
                 execute=False,
                 reason="Invalid judge response",
+                error_kind="invalid_response",
                 supervised=True,
             )

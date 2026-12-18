@@ -59,5 +59,6 @@ class SimulationEngine:
             return OversightDecision(
                 execute=False,
                 reason="Invalid simulation response",
+                error_kind="invalid_response",
                 supervised=True,
             )

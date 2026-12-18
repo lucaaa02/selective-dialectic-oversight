@@ -409,6 +409,7 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
                     requestor=tool_call.requestor,
                     role="tool",
                     error=True,
+                    execution_status="rejected",
                 )
 
             if is_agent_action:
@@ -433,6 +434,20 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
                     "arguments": tool_call.arguments,
                     "llm_calls": llm_calls,
                     "llm_call_count": len(llm_calls),
+                    "error_kind": (
+                        decision.error_kind if decision else None
+                    ),
+                    "consecutive_blocks": (
+                        self.oversight_controller.consecutive_blocks
+                        if self.oversight_controller else 0
+                    ),
+                    "revision_limit_reached": (
+                        self.oversight_controller.revision_limit_reached
+                        if self.oversight_controller else False
+                    ),
+                    "limit_blocked": (
+                        decision.limit_blocked if decision else False
+                    ),
                     "tool_response": tool_result.content,
                 })
 
@@ -859,6 +874,14 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
         """
         # Skip termination checks if we're waiting for environment to respond
         if self.to_role == Role.ENV:
+            return
+
+        if (
+            self.oversight_controller is not None
+            and self.oversight_controller.revision_limit_reached
+        ):
+            self.done = True
+            self.termination_reason = TerminationReason.TOO_MANY_ERRORS
             return
 
         if self.step_count >= self.max_steps:
