@@ -1,5 +1,6 @@
 
 import json
+from tau2.oversight.json_utils import parse_llm_json
 from typing import Callable
 
 from tau2.oversight.controller import OversightDecision
@@ -33,7 +34,7 @@ class SimulationEngine:
         )
 
         try:
-            result = json.loads(response)
+            result = parse_llm_json(response)
 
             decision = result["decision"]
             reason = result["reason"]
