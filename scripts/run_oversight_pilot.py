@@ -53,6 +53,16 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Print commands and write manifest without calling tau2.",
     )
+    parser.add_argument(
+        "--agent-llm",
+        default=os.getenv("OVERSIGHT_EXPERT_MODEL", "gemini/gemini-2.5-flash"),
+        help="Model for tau2 agent.",
+    )
+    parser.add_argument(
+        "--user-llm",
+        default=os.getenv("OVERSIGHT_JUDGE_MODEL", "gemini/gemini-2.5-flash"),
+        help="Model for tau2 user simulator.",
+    )
     return parser.parse_args()
 
 
@@ -92,8 +102,13 @@ def main() -> int:
             args.domain,
             "--task-ids",
             args.tasks,
+            "--agent-llm",
+            args.agent_llm,
+            "--user-llm",
+            args.user_llm,
+            "--save-to",
+            f"pilot_{run_id}_{mode}",
         ]
-
         start = time.perf_counter()
         if args.dry_run:
             returncode = 0
