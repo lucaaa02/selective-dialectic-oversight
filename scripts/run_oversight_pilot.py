@@ -35,12 +35,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--expert-model",
-        default=os.getenv("OVERSIGHT_EXPERT_MODEL", "gemini/gemini-2.5-flash"),
+        default=os.getenv("OVERSIGHT_EXPERT_MODEL", "gemini/gemini-3.5-flash-lite"),
         help="Model for Expert A/B.",
     )
     parser.add_argument(
         "--judge-model",
-        default=os.getenv("OVERSIGHT_JUDGE_MODEL", "gemini/gemini-2.5-flash"),
+        default=os.getenv("OVERSIGHT_JUDGE_MODEL", "gemini/gemini-3.5-flash-lite"),
         help="Model for Judge and Simulation.",
     )
     parser.add_argument(
@@ -55,12 +55,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--agent-llm",
-        default=os.getenv("OVERSIGHT_EXPERT_MODEL", "gemini/gemini-2.5-flash"),
+        default=os.getenv("OVERSIGHT_EXPERT_MODEL", "gemini/gemini-3.5-flash-lite"),
         help="Model for tau2 agent.",
     )
     parser.add_argument(
         "--user-llm",
-        default=os.getenv("OVERSIGHT_JUDGE_MODEL", "gemini/gemini-2.5-flash"),
+        default=os.getenv("OVERSIGHT_JUDGE_MODEL", "gemini/gemini-3.5-flash-lite"),
         help="Model for tau2 user simulator.",
     )
     return parser.parse_args()
