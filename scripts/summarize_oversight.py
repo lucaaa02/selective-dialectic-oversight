@@ -54,13 +54,20 @@ def extract_run_metrics(path: Path) -> dict[str, Any]:
     for sim in sims:
         if not isinstance(sim, dict):
             continue
-        reward = sim.get("reward")
+        reward_info = sim.get("reward_info")
+        reward = reward_info.get("reward") if isinstance(reward_info, dict) else sim.get("reward")
         if isinstance(reward, (int, float)):
             rewards.append(float(reward))
 
-        cost = sim.get("cost")
-        if isinstance(cost, (int, float)):
-            costs.append(float(cost))
+        agent_cost = sim.get("agent_cost")
+        user_cost = sim.get("user_cost")
+        cost_parts = [c for c in (agent_cost, user_cost) if isinstance(c, (int, float))]
+        if cost_parts:
+            costs.append(float(sum(cost_parts)))
+        else:
+            cost = sim.get("cost")
+            if isinstance(cost, (int, float)):
+                costs.append(float(cost))
 
         term = sim.get("termination_reason") or sim.get("status") or "unknown"
         terminations[str(term)] = terminations.get(str(term), 0) + 1
@@ -75,7 +82,7 @@ def extract_run_metrics(path: Path) -> dict[str, Any]:
     return {
         "run": run_name,
         "file": str(path),
-        "domain": info.get("domain") or info.get("environment_info", {}).get("domain", "-"),
+        "domain": info.get("domain") or (info.get("environment_info") or {}).get("domain_name") or (info.get("environment_info") or {}).get("domain") or "-",
         "sims": len(sims),
         "evaluated": len(rewards),
         "infra_errors": infra_errors,
