@@ -709,7 +709,9 @@ def _generate_once(
         },
     }
     request_timestamp = datetime.now().isoformat()
-
+    _min_interval = float(os.getenv("TAU2_LLM_MIN_INTERVAL", "0") or "0")
+    if _min_interval > 0:
+        time.sleep(_min_interval)
     start_time = time.perf_counter()
     try:
         response = completion(
