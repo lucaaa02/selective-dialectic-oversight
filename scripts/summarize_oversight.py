@@ -70,9 +70,10 @@ def extract_run_metrics(path: Path) -> dict[str, Any]:
                 costs.append(float(cost))
 
         term = sim.get("termination_reason") or sim.get("status") or "unknown"
-        terminations[str(term)] = terminations.get(str(term), 0) + 1
-
-        if sim.get("error") or sim.get("infra_error"):
+        term_str = str(term)
+        terminations[term_str] = terminations.get(term_str, 0) + 1
+        is_infra_term = "infrastructure_error" in term_str.lower()
+        if sim.get("error") or sim.get("infra_error") or is_infra_term:
             infra_errors += 1
 
     run_name = path.parent.name if path.name == "results.json" else path.stem
