@@ -31,6 +31,36 @@ class LLMClient:
 
         start = time.perf_counter()
 
+        structured_args = {}
+
+        if (
+            role in ("judge", "simulation")
+            and self.models[role].startswith("ollama_chat/")
+        ):
+            properties = {
+                "decision": {
+                    "type": "string",
+                    "enum": ["EXECUTE", "BLOCK"],
+                },
+                "reason": {"type": "string"},
+            }
+
+            if role == "simulation":
+                properties["consequences"] = {"type": "string"}
+
+            structured_args["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": f"oversight_{role}",
+                    "schema": {
+                        "type": "object",
+                        "properties": properties,
+                        "required": list(properties),
+                        "additionalProperties": False,
+                    },
+                },
+            }
+
         try:
             response = self.generate_fn(
                 model=self.models[role],
@@ -43,6 +73,7 @@ class LLMClient:
                 tools=[],
                 temperature=0.0,
                 call_name=f"oversight_{role}",
+                **structured_args,
             )
         except Exception as exc:
             record_llm_call({
