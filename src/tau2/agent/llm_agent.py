@@ -31,6 +31,27 @@ You cannot do both at the same time.
 Try to be helpful and always follow the policy. Always make sure you generate valid JSON only.
 """.strip()
 
+
+AGENT_TOOL_DISCIPLINE = """
+General tool-use requirements:
+
+- Never invent product, item, order or payment identifiers.
+- Retrieve valid identifiers from available tool results.
+- Before exchanging products, inspect the available
+  variants using the appropriate product lookup tool.
+- Never repeat a failed or blocked tool call with
+  unchanged arguments unless relevant evidence changes.
+- After an error, identify its cause and choose
+  a different corrective action.
+- Do not repeat successful lookups unnecessarily.
+- Before a database update, present the action details
+  and obtain explicit customer confirmation when required.
+- If information is missing, ask the customer for it.
+- When a tool is needed, make the actual tool call
+  rather than merely announcing your intention.
+- Always follow the original domain policy.
+"""
+
 SYSTEM_PROMPT = """
 <instructions>
 {agent_instruction}
@@ -88,7 +109,7 @@ class LLMAgent(
     @property
     def system_prompt(self) -> str:
         return SYSTEM_PROMPT.format(
-            domain_policy=self.domain_policy, agent_instruction=AGENT_INSTRUCTION
+            domain_policy=self.domain_policy, agent_instruction=AGENT_INSTRUCTION + "\n" + AGENT_TOOL_DISCIPLINE
         )
 
     def get_init_state(
