@@ -208,6 +208,8 @@ def validate(root, run, task_id, mode, config):
 
             infrastructure_markers = (
                 "apiconnectionerror",
+                "authenticationerror",
+                "invalid_api_key",
                 "ratelimiterror",
                 "resource_exhausted",
                 "apitimeouterror",
