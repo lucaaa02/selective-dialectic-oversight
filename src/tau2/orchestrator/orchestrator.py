@@ -366,17 +366,38 @@ class BaseOrchestrator(ABC, Generic[BaseAgentT, BaseUserT, TrajectoryItemT]):
                     self.agent_state, "messages", []
                 )
 
+                evidence_fields = {
+                    "role",
+                    "content",
+                    "tool_calls",
+                    "tool_messages",
+                    "id",
+                    "tool_call_id",
+                    "name",
+                    "requestor",
+                    "error",
+                    "execution_status",
+                    "recipient",
+                    "arguments",
+                }
+
                 context = json.dumps({
                     "policy": self.environment.get_policy(),
                     "history": [
-                        msg.model_dump(mode="json")
+                        msg.model_dump(
+                            mode="json",
+                            include=evidence_fields,
+                        )
                         for msg in history
                     ],
                     "previous_tool_results": [
-                        result.model_dump(mode="json")
+                        result.model_dump(
+                            mode="json",
+                            include=evidence_fields,
+                        )
                         for result in tool_results
                     ],
-                }, ensure_ascii=False)
+                }, ensure_ascii=False, separators=(",", ":"))
 
                 with collect_llm_calls() as llm_calls:
                     decision = self.oversight_controller.supervise(
