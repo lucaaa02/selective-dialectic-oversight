@@ -45,6 +45,38 @@ def append_jsonl(path, record):
         os.fsync(f.fileno())
 
 
+def run_logged(cmd, env, log_path):
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with log_path.open("w", encoding="utf-8") as log:
+        with subprocess.Popen(
+            cmd,
+            env={**env, "PYTHONUNBUFFERED": "1"},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            bufsize=1,
+        ) as proc:
+            try:
+                for line in proc.stdout:
+                    print(line, end="", flush=True)
+                    log.write(line)
+                    log.flush()
+
+                return proc.wait()
+
+            except KeyboardInterrupt:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                raise
+
+
 def get_task_ids(root):
     data = read_json(root / "data/tau2/domains/retail/split_tasks.json")
     ids = list(map(str, data["base"]))
@@ -155,6 +187,41 @@ def validate(root, run, task_id, mode, config):
             issues.append("Invalid telemetry decision")
         if mode == "no_check" and any(e.get("llm_call_count", 0) for e in events):
             issues.append("Baseline unexpectedly made oversight calls")
+        if any(
+            e.get("error_kind") == "generation_error"
+            or any(
+                call.get("status") == "error"
+                for call in (e.get("llm_calls") or [])
+            )
+            for e in events
+        ):
+            issues.append("Oversight generation error requires review")
+
+        cli_path = log_dir / "cli.log"
+
+        if not cli_path.exists():
+            issues.append("Missing CLI execution log")
+        else:
+            cli_text = cli_path.read_text(
+                encoding="utf-8", errors="replace"
+            ).lower()
+
+            infrastructure_markers = (
+                "apiconnectionerror",
+                "ratelimiterror",
+                "resource_exhausted",
+                "apitimeouterror",
+                "internalservererror",
+                "serviceunavailableerror",
+                "the prompt is longer than the context length",
+            )
+
+            for marker in infrastructure_markers:
+                if marker in cli_text:
+                    issues.append(
+                        f"Infrastructure error: {marker}"
+                    )
+
         # Real errors, false decisions, and reward=0 are not re-run triggers by themselves.
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         issues.append(f"Unreadable/incomplete result or telemetry: {type(exc).__name__}: {exc}")
@@ -241,7 +308,11 @@ def main():
                    "--user-llm-args", '{"temperature":0.0,"reasoning_effort":"none"}', "--num-trials", "1", "--max-concurrency", "1", "--max-steps", str(STEPS), "--seed", str(SEED), "--communicate-scorer", "substring", "--save-to", run]
             print(f"\nRUN task={task} mode={mode} attempt={attempt}", flush=True)
             try:
-                rc = subprocess.run(cmd, env=env, check=False).returncode
+                rc = run_logged(
+                    cmd,
+                    env,
+                    root / "results/oversight" / run / "cli.log",
+                )
             except KeyboardInterrupt:
                 interrupted = {**record, "status": "REVIEW", "issues": ["Interrupted by operator"]}
                 append_jsonl(manifest_path, interrupted)
