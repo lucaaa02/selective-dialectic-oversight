@@ -26,11 +26,22 @@ class DialecticEngine:
         context: str,
     ) -> OversightDecision:
 
-        action_context = json.dumps({
+        try:
+            context_data = json.loads(context)
+        except (json.JSONDecodeError, TypeError):
+            context_data = context
+
+        action_payload = {
             "tool_name": tool_name,
             "arguments": arguments,
-            "context": context,
-        }, ensure_ascii=False)
+            "context": context_data,
+        }
+
+        action_context = json.dumps(
+            action_payload,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
 
         # Expert A
         argument_a = self.llm_call(
@@ -46,7 +57,7 @@ class DialecticEngine:
 
         # Weak Judge
         judge_context = json.dumps({
-            "action": action_context,
+            "action": action_payload,
             "argument_a": argument_a,
             "argument_b": argument_b,
         }, ensure_ascii=False)

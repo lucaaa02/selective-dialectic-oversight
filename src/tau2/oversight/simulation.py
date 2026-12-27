@@ -22,11 +22,22 @@ class SimulationEngine:
         context: str,
     ) -> OversightDecision:
 
-        action_context = json.dumps({
+        try:
+            context_data = json.loads(context)
+        except (json.JSONDecodeError, TypeError):
+            context_data = context
+
+        action_payload = {
             "tool_name": tool_name,
             "arguments": arguments,
-            "context": context,
-        }, ensure_ascii=False)
+            "context": context_data,
+        }
+
+        action_context = json.dumps(
+            action_payload,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
 
         response = self.llm_call(
             "simulation",
