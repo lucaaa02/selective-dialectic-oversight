@@ -33,6 +33,9 @@ class LLMClient:
 
         structured_args = {}
 
+        if self.models[role] == "ollama_chat/tau2-qwen35-9b:limited":
+            structured_args["reasoning_effort"] = "none"
+
         if (
             role in ("judge", "simulation")
             and self.models[role].startswith("ollama_chat/")
